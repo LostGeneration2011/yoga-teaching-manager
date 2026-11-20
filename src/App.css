@@ -1,0 +1,245 @@
+
+/* =========================================
+   YOGA TEACHING MANAGER
+   DARK THEME
+========================================= */
+
+.app-dark {
+  background: #17151c !important;
+  color: #eeeaf3 !important;
+  color-scheme: dark;
+}
+
+/* Main backgrounds */
+.app-dark [class~="bg-[#F8F7FA]"] {
+  background: #17151c !important;
+}
+
+.app-dark .bg-white {
+  background: #211e28 !important;
+}
+
+.app-dark .bg-gray-50 {
+  background: #292530 !important;
+}
+
+.app-dark [class~="bg-[#FAF8FC]"],
+.app-dark [class~="bg-[#F8F5FB]"] {
+  background: #2b2633 !important;
+}
+
+.app-dark [class~="bg-[#F1ECF7]"],
+.app-dark [class~="bg-[#EDE5F5]"] {
+  background: #3b304b !important;
+}
+
+/* Text */
+.app-dark .text-gray-800,
+.app-dark .text-gray-700,
+.app-dark .text-gray-900,
+.app-dark .text-\[\#292532\] {
+  color: #f0ebf5 !important;
+}
+
+.app-dark .text-gray-500,
+.app-dark .text-gray-600 {
+  color: #b2aabb !important;
+}
+
+.app-dark .text-gray-400 {
+  color: #948b9d !important;
+}
+
+/* Borders */
+.app-dark [class~="border-[#EEEAF2]"],
+.app-dark .border-gray-100,
+.app-dark .border-gray-200 {
+  border-color: #393342 !important;
+}
+
+/* Header and navigation */
+.app-dark header,
+.app-dark aside,
+.app-dark nav {
+  background-color: #211e28 !important;
+  border-color: #393342 !important;
+}
+
+.app-dark .hover\:bg-gray-100:hover,
+.app-dark .hover\:bg-gray-50:hover {
+  background-color: #35303e !important;
+}
+
+/* Upcoming class cards */
+.app-dark .bg-violet-100 {
+  background: #3b304b !important;
+}
+
+.app-dark .bg-emerald-100 {
+  background: #203c32 !important;
+}
+
+.app-dark .bg-sky-100 {
+  background: #233747 !important;
+}
+
+.app-dark .bg-amber-100 {
+  background: #443725 !important;
+}
+
+.app-dark .text-violet-700 {
+  color: #d5b8ff !important;
+}
+
+.app-dark .text-emerald-700 {
+  color: #9bdfbd !important;
+}
+
+.app-dark .text-sky-700 {
+  color: #a6d8f7 !important;
+}
+
+.app-dark .text-amber-700 {
+  color: #f3cc8a !important;
+}
+
+/* Accent cards */
+.app-dark [class~="bg-[#8064A8]"] {
+  background: #8064a8 !important;
+}
+
+/* Form and interactive elements */
+.app-dark button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app-dark input,
+.app-dark textarea,
+.app-dark select {
+  color: #eeeaf3;
+  background-color: #292530;
+  border-color: #494151;
+}
+
+/* Mobile navigation */
+.app-dark nav {
+  background-color: rgba(33, 30, 40, 0.96) !important;
+}
+
+/* Safe area */
+.app-dark {
+  min-height: 100dvh;
+}
+
+/* =========================================
+   DARK MODE - TYPOGRAPHY & CONTRAST FIX
+========================================= */
+
+.app-dark {
+  --color-text: #f0ebf5;
+  --color-text-secondary: #b2aabb;
+  --color-background: #17151c;
+  --color-surface: #211e28;
+  --color-border: #393342;
+}
+
+/* Fix headings: index.css sets a dark explicit color */
+.app-dark h1,
+.app-dark h2,
+.app-dark h3,
+.app-dark h4,
+.app-dark h5,
+.app-dark h6 {
+  color: #f0ebf5 !important;
+}
+
+/* Main text */
+.app-dark p,
+.app-dark label,
+.app-dark strong {
+  color: inherit;
+}
+
+/* Common dark text utility classes */
+.app-dark .text-gray-800,
+.app-dark .text-gray-900,
+.app-dark .text-gray-700,
+.app-dark .text-\[\#25232a\],
+.app-dark .text-\[\#292532\] {
+  color: #f0ebf5 !important;
+}
+
+/* Secondary text */
+.app-dark .text-gray-500,
+.app-dark .text-gray-600 {
+  color: #b2aabb !important;
+}
+
+/* Placeholder */
+.app-dark input::placeholder,
+.app-dark textarea::placeholder {
+  color: #948b9d !important;
+  opacity: 1;
+}
+
+/* Disabled text */
+.app-dark :disabled {
+  opacity: 0.65;
+}
+
+/* Improve readability on cards */
+.app-dark section,
+.app-dark article {
+  color: #eeeaf3;
+}
+
+/* Keep accent colors */
+.app-dark .text-violet-700 {
+  color: #d5b8ff !important;
+}
+
+
+/* Reminders page - Dark theme */
+.app-dark .reminders-page {
+  color: #f3eff7;
+}
+
+.app-dark .reminders-page .bg-card {
+  background-color: #211e27;
+  border-color: #393341;
+}
+
+.app-dark .reminders-page .text-muted-foreground {
+  color: #aaa1b5;
+}
+
+.app-dark .reminders-page .text-primary {
+  color: #b69ad8;
+}
+
+.app-dark .reminders-page .border {
+  border-color: #393341;
+}
+
+.app-dark .reminders-page .bg-background {
+  background-color: #292530;
+  color: #f3eff7;
+}
+
+.app-dark .reminders-page h1,
+.app-dark .reminders-page h2,
+.app-dark .reminders-page h3 {
+  color: #f3eff7;
+}
+
+.app-dark .reminders-page select {
+  color: #f3eff7;
+  background-color: #292530;
+  border-color: #51475d;
+}
+
+.app-dark .reminders-page select option {
+  background-color: #292530;
+  color: #f3eff7;
+}
+
