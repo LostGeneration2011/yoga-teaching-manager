@@ -1,0 +1,28 @@
+
+{
+  "id": "/",
+  "name": "Yoga Teaching Manager",
+  "short_name": "Yoga Manager",
+  "description": "Ứng dụng quản lý lịch dạy và công việc Yoga",
+  "lang": "vi",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F8F7FA",
+  "theme_color": "#8064A8",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
