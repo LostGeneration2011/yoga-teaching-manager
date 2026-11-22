@@ -9,21 +9,29 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      strategies: 'generateSW',
-      registerType: 'autoUpdate',
-      manifest: false,
-      includeAssets: [
-        'favicon.svg',
-        'icons.svg',
-        'app-icon.svg',
-      ],
-      workbox: {
-        globPatterns: [
-          '**/*.{js,css,html,ico,png,svg,woff2,webmanifest}',
-        ],
-        navigateFallback: '/index.html',
-        cleanupOutdatedCaches: true,
-      },
-    }),
+  strategies: 'injectManifest',
+  srcDir: 'src',
+  filename: 'sw.ts',
+  registerType: 'autoUpdate',
+  manifest: false,
+
+  devOptions: {
+    enabled: true,
+    type: 'module',
+  },
+
+  includeAssets: [
+    'favicon.svg',
+    'icons.svg',
+    'app-icon.svg',
+  ],
+
+  injectManifest: {
+    globPatterns: [
+      '**/*.{js,css,html,ico,png,svg,woff2,webmanifest}',
+    ],
+    maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+  },
+}),
   ],
 })

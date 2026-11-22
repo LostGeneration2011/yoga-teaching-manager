@@ -20,8 +20,6 @@ import {
   CalendarDays,
   Clock3,
   MapPin,
-//   Pencil,
-//   Trash2,
   X,
 } from "lucide-react"
 
@@ -31,23 +29,34 @@ import type { TeachingSession } from "../types/schedule"
 
 type ViewMode = "day" | "week" | "month"
 
-const today = format(new Date(), "yyyy-MM-dd")
+function getTodayDate() {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, "0")
+  const day = String(now.getDate()).padStart(2, "0")
 
-// const formatCurrency = (amount: number) =>
-//   new Intl.NumberFormat("vi-VN", {
-//     style: "currency",
-//     currency: "VND",
-//     maximumFractionDigits: 0,
-//   }).format(amount)
+  return `${year}-${month}-${day}`
+}
 
 export default function SchedulePage() {
   const { classes } = useClasses()
-  const { sessions, setSessions } = useSchedule()
+
+  const {
+    sessions,
+    loading,
+    error,
+    addSession,
+    updateSession,
+    deleteSession: removeSession,
+  } = useSchedule()
+
+  const today = getTodayDate()
 
   const [view, setView] = useState<ViewMode>("week")
   const [selectedDate, setSelectedDate] = useState(today)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
 
   const [form, setForm] = useState({
     classId: "",
@@ -59,15 +68,16 @@ export default function SchedulePage() {
   })
 
   const selected = useMemo(
-  () => new Date(`${selectedDate}T12:00:00`),
-  [selectedDate],
-)
+    () => new Date(`${selectedDate}T12:00:00`),
+    [selectedDate],
+  )
 
   const visibleDates = useMemo(() => {
     if (view === "day") return [selected]
 
     if (view === "week") {
       const start = startOfWeek(selected, { weekStartsOn: 1 })
+
       return Array.from({ length: 7 }, (_, index) =>
         addDays(start, index),
       )
@@ -76,6 +86,7 @@ export default function SchedulePage() {
     const start = startOfWeek(startOfMonth(selected), {
       weekStartsOn: 1,
     })
+
     const end = endOfWeek(endOfMonth(selected), {
       weekStartsOn: 1,
     })
@@ -104,19 +115,23 @@ export default function SchedulePage() {
 
   const openNewForm = (date = selectedDate) => {
     setEditingId(null)
+
     setForm({
-      classId: classes.find((item) => item.status === "active")?.id ?? "",
+      classId:
+        classes.find((item) => item.status === "active")?.id ?? "",
       date,
       startTime: "06:00",
       endTime: "07:00",
       reminderMinutes: 30,
       notes: "",
     })
+
     setIsFormOpen(true)
   }
 
   const openEditForm = (session: TeachingSession) => {
     setEditingId(session.id)
+
     setForm({
       classId: session.classId,
       date: session.date,
@@ -125,11 +140,16 @@ export default function SchedulePage() {
       reminderMinutes: session.reminderMinutes,
       notes: session.notes,
     })
+
     setIsFormOpen(true)
   }
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
     event.preventDefault()
+
+    if (saving) return
 
     const selectedClass = classes.find(
       (item) => item.id === form.classId,
@@ -146,7 +166,11 @@ export default function SchedulePage() {
     }
 
     const hasOverlap = sessions.some((session) => {
-      if (session.id === editingId || session.date !== form.date) {
+      if (
+        session.id === editingId ||
+        session.date !== form.date ||
+        session.status === "cancelled"
+      ) {
         return false
       }
 
@@ -161,68 +185,93 @@ export default function SchedulePage() {
       return
     }
 
-    const now = new Date().toISOString()
+    const existingSession = sessions.find(
+      (session) => session.id === editingId,
+    )
 
-    if (editingId) {
-      setSessions((previous) =>
-        previous.map((session) =>
-          session.id === editingId
-            ? {
-                ...session,
-                classId: selectedClass.id,
-                className: selectedClass.name,
-                location: selectedClass.location,
-                date: form.date,
-                startTime: form.startTime,
-                endTime: form.endTime,
-                reminderMinutes: form.reminderMinutes,
-                notes: form.notes,
-                updatedAt: now,
-              }
-            : session,
-        ),
-      )
-    } else {
-      const newSession: TeachingSession = {
-        id: crypto.randomUUID(),
-        classId: selectedClass.id,
-        className: selectedClass.name,
-        location: selectedClass.location,
-        date: form.date,
-        startTime: form.startTime,
-        endTime: form.endTime,
-        reminderMinutes: form.reminderMinutes,
-        status: "scheduled",
-        notes: form.notes,
-        createdAt: now,
-        updatedAt: now,
-      }
-
-      setSessions((previous) => [...previous, newSession])
+    const sessionData: Omit<
+      TeachingSession,
+      "id" | "createdAt" | "updatedAt"
+    > = {
+      classId: selectedClass.id,
+      className: selectedClass.name,
+      location: selectedClass.location,
+      date: form.date,
+      startTime: form.startTime,
+      endTime: form.endTime,
+      reminderMinutes: form.reminderMinutes,
+      status: existingSession?.status ?? "scheduled",
+      notes: form.notes.trim(),
     }
 
-    setIsFormOpen(false)
+    setSaving(true)
+
+    try {
+      if (editingId) {
+        await updateSession(editingId, sessionData)
+      } else {
+        await addSession(sessionData)
+      }
+
+      setIsFormOpen(false)
+      setEditingId(null)
+    } catch (err) {
+      console.error("Lỗi lưu lịch dạy:", err)
+
+      alert(
+        err instanceof Error
+          ? `Không thể lưu lịch dạy: ${err.message}`
+          : "Không thể lưu lịch dạy. Vui lòng thử lại.",
+      )
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const deleteSession = (id: string) => {
+  const deleteSession = async (id: string) => {
     if (!window.confirm("Bạn có chắc muốn xóa buổi dạy này?")) {
       return
     }
 
-    setSessions((previous) =>
-      previous.filter((session) => session.id !== id),
-    )
+    try {
+      await removeSession(id)
+    } catch (err) {
+      console.error("Lỗi xóa lịch dạy:", err)
+
+      alert(
+        err instanceof Error
+          ? `Không thể xóa lịch dạy: ${err.message}`
+          : "Không thể xóa lịch dạy. Vui lòng thử lại.",
+      )
+    }
   }
 
   const getSessionsForDate = (date: Date) =>
     sessions
-      .filter((session) => session.date === format(date, "yyyy-MM-dd"))
+      .filter(
+        (session) =>
+          session.date === format(date, "yyyy-MM-dd"),
+      )
       .sort((a, b) => a.startTime.localeCompare(b.startTime))
 
   const heading =
     view === "day"
       ? format(selected, "EEEE, dd/MM/yyyy", { locale: vi })
       : format(selected, "MMMM yyyy", { locale: vi })
+
+  const activeClasses = classes.filter(
+    (item) => item.status === "active",
+  )
+
+  if (loading) {
+    return (
+      <div className="flex min-h-60 items-center justify-center">
+        <p className="text-sm text-gray-500">
+          Đang tải lịch dạy...
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -231,27 +280,47 @@ export default function SchedulePage() {
           <p className="mb-1 text-sm text-[#8064A8]">
             QUẢN LÝ GIẢNG DẠY
           </p>
+
           <h2 className="text-2xl font-bold text-gray-900">
             Lịch dạy
           </h2>
+
           <p className="mt-1 text-sm text-gray-500">
             Theo dõi và quản lý các buổi dạy Yoga
           </p>
         </div>
 
         <button
+          type="button"
           onClick={() => openNewForm()}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#8064A8] px-4 py-3 text-sm font-semibold text-white hover:bg-[#705593]"
+          disabled={activeClasses.length === 0}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#8064A8] px-4 py-3 text-sm font-semibold text-white hover:bg-[#705593] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus size={18} />
           Thêm buổi dạy
         </button>
       </section>
 
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          Không thể tải lịch dạy: {error}
+        </div>
+      )}
+
+      {activeClasses.length === 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          Bạn cần có ít nhất một lớp học đang hoạt động trước khi tạo lịch dạy.
+        </div>
+      )}
+
       <section className="rounded-2xl border border-[#EEEAF2] bg-white p-4 sm:p-5">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => changeDate(-1)}
               className="rounded-lg border p-2 hover:bg-gray-50"
               aria-label="Khoảng thời gian trước"
@@ -260,6 +329,7 @@ export default function SchedulePage() {
             </button>
 
             <button
+              type="button"
               onClick={() => setSelectedDate(today)}
               className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50"
             >
@@ -267,6 +337,7 @@ export default function SchedulePage() {
             </button>
 
             <button
+              type="button"
               onClick={() => changeDate(1)}
               className="rounded-lg border p-2 hover:bg-gray-50"
               aria-label="Khoảng thời gian tiếp theo"
@@ -282,6 +353,7 @@ export default function SchedulePage() {
           <div className="flex rounded-xl bg-gray-100 p-1">
             {(["day", "week", "month"] as const).map((item) => (
               <button
+                type="button"
                 key={item}
                 onClick={() => setView(item)}
                 className={`rounded-lg px-4 py-2 text-sm font-medium ${
@@ -320,6 +392,7 @@ export default function SchedulePage() {
 
               return (
                 <button
+                  type="button"
                   key={dateKey}
                   onClick={() => {
                     setSelectedDate(dateKey)
@@ -354,6 +427,7 @@ export default function SchedulePage() {
                         {session.startTime} {session.className}
                       </div>
                     ))}
+
                     {daySessions.length > 2 && (
                       <p className="text-[9px] text-gray-400">
                         +{daySessions.length - 2} buổi
@@ -367,7 +441,9 @@ export default function SchedulePage() {
         ) : (
           <div
             className={`mt-6 grid gap-3 ${
-              view === "day" ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-4 lg:grid-cols-7"
+              view === "day"
+                ? "grid-cols-1"
+                : "grid-cols-2 sm:grid-cols-4 lg:grid-cols-7"
             }`}
           >
             {visibleDates.map((date) => {
@@ -384,12 +460,14 @@ export default function SchedulePage() {
                   }`}
                 >
                   <button
+                    type="button"
                     onClick={() => setSelectedDate(dateKey)}
                     className="mb-3 flex w-full items-center justify-between"
                   >
                     <span className="text-xs font-semibold text-gray-500">
                       {format(date, "EEEE", { locale: vi })}
                     </span>
+
                     <span className="text-sm font-bold text-gray-800">
                       {format(date, "dd/MM")}
                     </span>
@@ -404,21 +482,26 @@ export default function SchedulePage() {
                         <p className="text-xs font-bold text-[#8064A8]">
                           {session.startTime} - {session.endTime}
                         </p>
+
                         <p className="mt-1 text-sm font-semibold text-gray-800">
                           {session.className}
                         </p>
+
                         <p className="mt-1 truncate text-[11px] text-gray-400">
                           {session.location}
                         </p>
 
                         <div className="mt-2 flex gap-3">
                           <button
+                            type="button"
                             onClick={() => openEditForm(session)}
                             className="text-xs text-blue-600"
                           >
                             Sửa
                           </button>
+
                           <button
+                            type="button"
                             onClick={() => deleteSession(session.id)}
                             className="text-xs text-red-500"
                           >
@@ -436,8 +519,10 @@ export default function SchedulePage() {
                   </div>
 
                   <button
+                    type="button"
                     onClick={() => openNewForm(dateKey)}
-                    className="mt-3 flex w-full items-center justify-center gap-1 rounded-lg border border-dashed border-gray-200 py-2 text-xs text-gray-500 hover:border-purple-300 hover:text-[#8064A8]"
+                    disabled={activeClasses.length === 0}
+                    className="mt-3 flex w-full items-center justify-center gap-1 rounded-lg border border-dashed border-gray-200 py-2 text-xs text-gray-500 hover:border-purple-300 hover:text-[#8064A8] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Plus size={13} />
                     Thêm lịch
@@ -470,7 +555,7 @@ export default function SchedulePage() {
           <MapPin className="mb-3 text-[#8064A8]" size={21} />
           <p className="text-xs text-gray-400">Lớp đang hoạt động</p>
           <p className="mt-1 text-2xl font-bold">
-            {classes.filter((item) => item.status === "active").length}
+            {activeClasses.length}
           </p>
         </div>
       </section>
@@ -485,6 +570,7 @@ export default function SchedulePage() {
               <h3 className="text-lg font-bold">
                 {editingId ? "Chỉnh sửa buổi dạy" : "Thêm buổi dạy"}
               </h3>
+
               <button
                 type="button"
                 onClick={() => setIsFormOpen(false)}
@@ -499,6 +585,7 @@ export default function SchedulePage() {
               <label className="mb-1 block text-sm font-medium">
                 Lớp học
               </label>
+
               <select
                 required
                 value={form.classId}
@@ -508,15 +595,15 @@ export default function SchedulePage() {
                 className="w-full rounded-xl border border-gray-200 p-3 text-sm"
               >
                 <option value="">Chọn lớp học</option>
-                {classes
-                  .filter((item) => item.status === "active")
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} - {item.location}
-                    </option>
-                  ))}
+
+                {activeClasses.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} - {item.location}
+                  </option>
+                ))}
               </select>
-              {classes.filter((item) => item.status === "active").length === 0 && (
+
+              {activeClasses.length === 0 && (
                 <p className="mt-1 text-xs text-red-500">
                   Bạn cần tạo lớp học đang hoạt động trước.
                 </p>
@@ -527,6 +614,7 @@ export default function SchedulePage() {
               <label className="mb-1 block text-sm font-medium">
                 Ngày dạy
               </label>
+
               <input
                 type="date"
                 required
@@ -543,6 +631,7 @@ export default function SchedulePage() {
                 <label className="mb-1 block text-sm font-medium">
                   Giờ bắt đầu
                 </label>
+
                 <input
                   type="time"
                   required
@@ -558,6 +647,7 @@ export default function SchedulePage() {
                 <label className="mb-1 block text-sm font-medium">
                   Giờ kết thúc
                 </label>
+
                 <input
                   type="time"
                   required
@@ -574,6 +664,7 @@ export default function SchedulePage() {
               <label className="mb-1 block text-sm font-medium">
                 Nhắc trước
               </label>
+
               <select
                 value={form.reminderMinutes}
                 onChange={(event) =>
@@ -597,6 +688,7 @@ export default function SchedulePage() {
               <label className="mb-1 block text-sm font-medium">
                 Ghi chú
               </label>
+
               <textarea
                 rows={3}
                 value={form.notes}
@@ -612,16 +704,22 @@ export default function SchedulePage() {
               <button
                 type="button"
                 onClick={() => setIsFormOpen(false)}
-                className="flex-1 rounded-xl border border-gray-200 px-4 py-3 text-sm font-semibold text-gray-600"
+                disabled={saving}
+                className="flex-1 rounded-xl border border-gray-200 px-4 py-3 text-sm font-semibold text-gray-600 disabled:opacity-50"
               >
                 Hủy
               </button>
+
               <button
                 type="submit"
-                disabled={classes.filter((item) => item.status === "active").length === 0}
+                disabled={saving || activeClasses.length === 0}
                 className="flex-1 rounded-xl bg-[#8064A8] px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
               >
-                {editingId ? "Lưu thay đổi" : "Tạo buổi dạy"}
+                {saving
+                  ? "Đang lưu..."
+                  : editingId
+                    ? "Lưu thay đổi"
+                    : "Tạo buổi dạy"}
               </button>
             </div>
           </form>

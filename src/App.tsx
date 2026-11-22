@@ -1,4 +1,6 @@
 
+import { useAuth } from "./features/auth/useAuth"
+import { supabase } from "./lib/supabase"
 import { useEffect, useState } from "react"
 import type { ReactNode } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
@@ -59,12 +61,33 @@ function formatCurrency(amount: number) {
 function App() {
   const location = useLocation()
   const navigate = useNavigate()
+  const { user } = useAuth()
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const [isDark, setIsDark] = useState(() => {
     return localStorage.getItem("ytm-theme") === "dark"
   })
+
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState("")
+
+  async function handleSignOut() {
+    setSignOutError("")
+    setSigningOut(true)
+
+    try {
+      const { error } = await supabase.auth.signOut()
+
+      if (error) {
+        setSignOutError(error.message)
+      }
+    } catch {
+      setSignOutError("Không thể đăng xuất. Vui lòng thử lại.")
+    } finally {
+      setSigningOut(false)
+    }
+  }
 
   const activePage =
     navigation.find((item) => item.path === location.pathname)?.label ??
@@ -238,21 +261,42 @@ function App() {
               {isDark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
 
-            <div className="hidden text-right sm:block">
-              <p className="text-xs font-medium text-gray-700">
-                Xin chào!
+            <div className="hidden max-w-[180px] text-right sm:block">
+              <p className="truncate text-xs font-medium text-gray-700">
+                {user?.email ?? "Tài khoản"}
               </p>
 
               <p className="text-[11px] text-gray-400">
-                Chúc bạn một ngày hiệu quả
+                Đang đăng nhập
               </p>
             </div>
 
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#EDE5F5] text-sm font-semibold text-[#8064A8]">
-              TA
+            <div
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EDE5F5] text-sm font-semibold uppercase text-[#8064A8]"
+              aria-label="Avatar tài khoản"
+            >
+              {user?.email?.charAt(0) ?? "U"}
             </div>
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={signingOut}
+              className="rounded-xl border border-[#EEEAF2] px-3 py-2 text-xs font-medium text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {signingOut ? "Đang thoát..." : "Đăng xuất"}
+            </button>
           </div>
         </header>
+
+        {signOutError && (
+          <div
+            role="alert"
+            className="bg-red-50 px-4 py-2 text-sm text-red-700"
+          >
+            Không thể đăng xuất: {signOutError}
+          </div>
+        )}
 
         {/* Page content */}
         <main className="mx-auto max-w-[1440px] px-4 pb-28 pt-6 sm:px-8 sm:pt-8 lg:pb-10">

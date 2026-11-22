@@ -26,3 +26,13 @@ dist-ssr
 *.bak
 *backup*.tsx
 *.tgz
+.env
+.env.*
+!.env.example
+.env.local
+.env.*.local
+
+dev-dist/
+
+supabase/.temp/
+supabase/functions/*/node_modules/

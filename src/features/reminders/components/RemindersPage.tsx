@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   Bell,
   BellOff,
@@ -8,8 +8,14 @@ import {
   MapPin,
   ShieldCheck,
   ShieldAlert,
+  LoaderCircle,
 } from "lucide-react"
 import { useSchedule } from "../../schedule/hooks/useSchedule"
+import {
+  getPushSubscriptionStatus,
+  subscribeToPushNotifications,
+  unsubscribeFromPushNotifications,
+} from "../../../lib/push"
 
 const reminderOptions = [
   { label: "Tắt nhắc lịch", value: 0 },
@@ -72,12 +78,63 @@ function getPermissionDescription(status: NotificationStatus) {
 }
 
 export default function RemindersPage() {
-  const { sessions, setSessions } = useSchedule()
+  const {
+    sessions,
+    loading,
+    error,
+    updateReminder: saveReminder,
+  } = useSchedule()
 
   const [notificationPermission, setNotificationPermission] =
     useState<NotificationStatus>(getNotificationStatus)
 
+  const [isPushSubscribed, setIsPushSubscribed] = useState(false)
+  const [isPushLoading, setIsPushLoading] = useState(true)
   const [notificationMessage, setNotificationMessage] = useState("")
+
+  const [savingSessionId, setSavingSessionId] = useState<string | null>(
+    null,
+  )
+
+  // Kiểm tra trạng thái Push khi mở trang.
+  useEffect(() => {
+    let cancelled = false
+
+    async function checkPushStatus() {
+      try {
+        const status = await getPushSubscriptionStatus()
+
+        if (cancelled) return
+
+        if (!status.supported) {
+          setNotificationPermission("unsupported")
+          setIsPushSubscribed(false)
+          return
+        }
+
+        setNotificationPermission(status.permission)
+        setIsPushSubscribed(status.subscribed)
+      } catch (err) {
+        console.error("Lỗi kiểm tra Push Subscription:", err)
+
+        if (!cancelled) {
+          setNotificationMessage(
+            "Không thể kiểm tra trạng thái thiết bị nhận thông báo.",
+          )
+        }
+      } finally {
+        if (!cancelled) {
+          setIsPushLoading(false)
+        }
+      }
+    }
+
+    void checkPushStatus()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const todayKey = getTodayKey()
 
@@ -98,7 +155,10 @@ export default function RemindersPage() {
     (session) => session.reminderMinutes > 0,
   ).length
 
-  async function requestNotificationPermission() {
+  // Cấp quyền và đăng ký thiết bị nhận Push.
+  async function enablePushNotifications() {
+    if (isPushLoading) return
+
     if (!window.isSecureContext) {
       setNotificationMessage(
         "Thông báo cần website chạy trên HTTPS hoặc localhost.",
@@ -114,68 +174,132 @@ export default function RemindersPage() {
       return
     }
 
-    // Kiểm tra thiết bị iPhone/iPad.
+    // iPhone/iPad cần chạy ứng dụng từ Màn hình chính.
     const isIOS =
       /iPhone|iPad|iPod/.test(navigator.userAgent) ||
       (navigator.platform === "MacIntel" &&
         navigator.maxTouchPoints > 1)
 
-    // Kiểm tra ứng dụng đã được cài vào màn hình chính.
     const isStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       (navigator as Navigator & { standalone?: boolean }).standalone === true
 
     if (isIOS && !isStandalone) {
       setNotificationMessage(
-        "Hãy thêm ứng dụng vào Màn hình chính, sau đó mở ứng dụng từ biểu tượng vừa tạo để cấp quyền thông báo.",
+        "Hãy thêm ứng dụng vào Màn hình chính, sau đó mở ứng dụng từ biểu tượng vừa tạo để bật thông báo.",
       )
       return
     }
 
+    setIsPushLoading(true)
+    setNotificationMessage("")
+
     try {
-      const permission = await Notification.requestPermission()
+      let permission = Notification.permission
+
+      if (permission !== "granted") {
+        permission = await Notification.requestPermission()
+      }
 
       setNotificationPermission(permission)
 
-      if (permission === "granted") {
-        setNotificationMessage(
-          "Đã cấp quyền thông báo cho trình duyệt.",
-        )
-      } else if (permission === "denied") {
-        setNotificationMessage(
-          "Bạn đã từ chối thông báo. Hãy thay đổi quyền trong cài đặt trình duyệt.",
-        )
-      } else {
-        setNotificationMessage(
-          "Bạn chưa cấp quyền thông báo.",
-        )
+      if (permission !== "granted") {
+        if (permission === "denied") {
+          setNotificationMessage(
+            "Bạn đã từ chối thông báo. Hãy thay đổi quyền trong cài đặt trình duyệt.",
+          )
+        } else {
+          setNotificationMessage(
+            "Bạn chưa cấp quyền thông báo.",
+          )
+        }
+
+        return
       }
-    } catch (error) {
-      console.error("Notification permission error:", error)
+
+      await subscribeToPushNotifications()
+
+      setIsPushSubscribed(true)
 
       setNotificationMessage(
-        "Không thể yêu cầu quyền thông báo. Hãy thử lại trên trình duyệt hỗ trợ.",
+        "Đã đăng ký thiết bị nhận thông báo và lưu vào tài khoản.",
       )
+    } catch (err) {
+      console.error("Lỗi đăng ký Push:", err)
+
+      setNotificationMessage(
+        err instanceof Error
+          ? err.message
+          : "Không thể bật thông báo. Vui lòng thử lại.",
+      )
+    } finally {
+      setIsPushLoading(false)
     }
   }
 
-  function updateReminder(sessionId: string, minutes: number) {
-    setSessions((currentSessions) =>
-      currentSessions.map((session) =>
-        session.id === sessionId
-          ? {
-              ...session,
-              reminderMinutes: minutes,
-              updatedAt: new Date().toISOString(),
-            }
-          : session,
-      ),
+  // Hủy đăng ký Push trên thiết bị.
+  async function disablePushNotifications() {
+    if (isPushLoading) return
+
+    setIsPushLoading(true)
+    setNotificationMessage("")
+
+    try {
+      await unsubscribeFromPushNotifications()
+
+      setIsPushSubscribed(false)
+
+      setNotificationMessage(
+        "Đã hủy đăng ký nhận thông báo trên thiết bị này.",
+      )
+    } catch (err) {
+      console.error("Lỗi hủy Push:", err)
+
+      setNotificationMessage(
+        err instanceof Error
+          ? err.message
+          : "Không thể tắt thông báo. Vui lòng thử lại.",
+      )
+    } finally {
+      setIsPushLoading(false)
+    }
+  }
+
+  async function updateReminder(
+    sessionId: string,
+    minutes: number,
+  ) {
+    if (savingSessionId) return
+
+    setSavingSessionId(sessionId)
+
+    try {
+      await saveReminder(sessionId, minutes)
+    } catch (err) {
+      console.error("Lỗi cập nhật nhắc lịch:", err)
+
+      alert(
+        err instanceof Error
+          ? `Không thể cập nhật nhắc lịch: ${err.message}`
+          : "Không thể cập nhật nhắc lịch. Vui lòng thử lại.",
+      )
+    } finally {
+      setSavingSessionId(null)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-60 items-center justify-center">
+        <p className="text-sm text-muted-foreground">
+          Đang tải danh sách nhắc lịch...
+        </p>
+      </div>
     )
   }
 
   return (
     <div className="reminders-page space-y-6">
-      {/* Page heading */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight">
           Nhắc lịch
@@ -186,12 +310,21 @@ export default function RemindersPage() {
         </p>
       </div>
 
-      {/* Notification permission */}
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          Không thể tải lịch dạy: {error}
+        </div>
+      )}
+
+      {/* Push Notification */}
       <section className="rounded-xl border bg-card p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <div className="rounded-lg bg-primary/10 p-3 text-primary">
-              {notificationPermission === "granted" ? (
+              {isPushSubscribed ? (
                 <ShieldCheck size={21} />
               ) : (
                 <ShieldAlert size={21} />
@@ -200,35 +333,51 @@ export default function RemindersPage() {
 
             <div>
               <h2 className="font-semibold">
-                Quyền thông báo
+                Thông báo trên thiết bị
               </h2>
 
               <p className="mt-1 text-sm text-muted-foreground">
                 {getPermissionDescription(notificationPermission)}
+              </p>
+
+              <p className="mt-1 text-sm font-medium">
+                {isPushSubscribed
+                  ? "Thiết bị đã đăng ký nhận Push Notification."
+                  : "Thiết bị chưa đăng ký nhận Push Notification."}
               </p>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={requestNotificationPermission}
+            onClick={
+              isPushSubscribed
+                ? disablePushNotifications
+                : enablePushNotifications
+            }
             disabled={
-              notificationPermission === "granted" ||
-              notificationPermission === "denied" ||
+              isPushLoading ||
               notificationPermission === "unsupported" ||
               notificationPermission === "insecure"
             }
-            className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {notificationPermission === "granted"
-              ? "Đã cấp quyền"
-              : notificationPermission === "denied"
-                ? "Đã từ chối"
-                : notificationPermission === "unsupported"
-                  ? "Không hỗ trợ"
-                  : notificationPermission === "insecure"
-                    ? "Cần HTTPS"
-                    : "Cho phép thông báo"}
+            {isPushLoading ? (
+              <>
+                <LoaderCircle size={16} className="animate-spin" />
+                Đang xử lý...
+              </>
+            ) : isPushSubscribed ? (
+              <>
+                <BellOff size={16} />
+                Tắt thông báo
+              </>
+            ) : (
+              <>
+                <Bell size={16} />
+                Bật thông báo
+              </>
+            )}
           </button>
         </div>
 
@@ -314,6 +463,8 @@ export default function RemindersPage() {
               const isReminderEnabled =
                 session.reminderMinutes > 0
 
+              const isSaving = savingSessionId === session.id
+
               return (
                 <article
                   key={session.id}
@@ -368,13 +519,14 @@ export default function RemindersPage() {
                       <select
                         id={`reminder-${session.id}`}
                         value={session.reminderMinutes}
+                        disabled={isSaving}
                         onChange={(event) =>
                           updateReminder(
                             session.id,
                             Number(event.target.value),
                           )
                         }
-                        className="h-10 w-full rounded-lg border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary"
+                        className="h-10 w-full rounded-lg border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
                       >
                         {reminderOptions.map((option) => (
                           <option
@@ -385,6 +537,12 @@ export default function RemindersPage() {
                           </option>
                         ))}
                       </select>
+
+                      {isSaving && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Đang lưu...
+                        </p>
+                      )}
                     </div>
                   </div>
 
