@@ -1,6 +1,83 @@
 
-import { withSupabase } from "npm:@supabase/server@1";
-import { send } from "@daaku/webpush";
+
+import { withSupabase } from "@supabase/server";
+
+// Compatibility layer for runtimes without the newer Base64 APIs.
+type Base64Options = {
+  alphabet?: "base64" | "base64url";
+  omitPadding?: boolean;
+};
+
+const uint8ArrayConstructor = Uint8Array as typeof Uint8Array & {
+  fromBase64?: (
+    input: string,
+    options?: Base64Options,
+  ) => Uint8Array;
+};
+
+if (typeof uint8ArrayConstructor.fromBase64 !== "function") {
+  Object.defineProperty(Uint8Array, "fromBase64", {
+    configurable: true,
+    value: (
+      input: string,
+      
+    ): Uint8Array => {
+      const normalized = input
+        .replace(/-/g, "+")
+        .replace(/_/g, "/");
+
+      const padded =
+        normalized + "=".repeat((4 - normalized.length % 4) % 4);
+
+      const binary = atob(padded);
+      const bytes = new Uint8Array(binary.length);
+
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+
+      return bytes;
+    },
+  });
+}
+
+const uint8ArrayPrototype = Uint8Array.prototype as Uint8Array & {
+  toBase64?: (options?: Base64Options) => string;
+};
+
+if (typeof uint8ArrayPrototype.toBase64 !== "function") {
+  Object.defineProperty(Uint8Array.prototype, "toBase64", {
+    configurable: true,
+    value: function (
+      this: Uint8Array,
+      options?: Base64Options,
+    ): string {
+      let binary = "";
+
+      for (const byte of this) {
+        binary += String.fromCharCode(byte);
+      }
+
+      let result = btoa(binary);
+
+      if (options?.alphabet === "base64url") {
+        result = result
+          .replace(/\+/g, "-")
+          .replace(/\//g, "_");
+      }
+
+      if (options?.omitPadding) {
+        result = result.replace(/=+$/g, "");
+      }
+
+      return result;
+    },
+  });
+}
+
+// Import only after installing the compatibility layer.
+const { send } = await import("@daaku/webpush");
+
 
 const FUNCTION_NAME = "Send Class Reminders Function";
 const MAX_DELIVERY_ATTEMPTS = 5;

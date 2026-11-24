@@ -2,6 +2,7 @@
   "version": "5",
   "specifiers": {
     "jsr:@daaku/webpush@0.2": "0.2.0",
+    "jsr:@daaku/webpush@0.2.0": "0.2.0",
     "npm:@base-ui/react@^1.9.0": "1.9.0_@types+react@19.3.0_date-fns@4.4.0_react@19.3.1_react-dom@19.3.1",
     "npm:@eslint/js@^10.0.1": "10.0.1_eslint@10.15.0",
     "npm:@fontsource-variable/geist@^5.3.0": "5.3.0",
