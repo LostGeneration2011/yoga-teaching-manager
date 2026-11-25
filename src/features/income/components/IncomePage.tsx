@@ -252,8 +252,7 @@ export default function IncomePage() {
         status: "received",
         source: "manual",
         received_at: new Date().toISOString(),
-        notes: notes.trim() || null,
-        needs_amount_review: false,
+notes: notes.trim() || "",        needs_amount_review: false,
       })
 
     setSaving(false)
