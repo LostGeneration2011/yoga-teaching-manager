@@ -1,9 +1,7 @@
-
-import { useAuth } from "./features/auth/useAuth"
-import { supabase } from "./lib/supabase"
 import { useEffect, useState } from "react"
 import type { ReactNode } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
+
 import {
   LayoutDashboard,
   CalendarDays,
@@ -11,6 +9,7 @@ import {
   Wallet,
   Bell,
   Settings,
+  Database,
   Plus,
   Clock3,
   MapPin,
@@ -22,7 +21,10 @@ import {
   Moon,
 } from "lucide-react"
 
+import { useAuth } from "./features/auth/useAuth"
+import { supabase } from "./lib/supabase"
 import { formatVietnameseDate } from "./lib/date"
+
 import { useClasses } from "./features/classes/hooks/useClasses"
 import { useSchedule } from "./features/schedule/hooks/useSchedule"
 
@@ -30,19 +32,57 @@ import ClassesPage from "./features/classes/components/ClassesPage"
 import SchedulePage from "./features/schedule/components/SchedulePage"
 import RemindersPage from "./features/reminders/components/RemindersPage"
 
+import IncomePage from "./features/income/components/IncomePage"
+import SettingsPage from "./features/settings/components/SettingsPage"
+import DataManagementPage from "./features/data-management/components/DataManagementPage"
+
 import "./App.css"
 
+/* Navigation */
+
 const navigation = [
-  { label: "Tổng quan", path: "/", icon: LayoutDashboard },
-  { label: "Lịch dạy", path: "/schedule", icon: CalendarDays },
-  { label: "Lớp học", path: "/classes", icon: Users },
-  { label: "Thu nhập", path: "/income", icon: Wallet },
-  { label: "Nhắc lịch", path: "/reminders", icon: Bell },
-  { label: "Cài đặt", path: "/settings", icon: Settings },
+  {
+    label: "Tổng quan",
+    path: "/",
+    icon: LayoutDashboard,
+  },
+  {
+    label: "Lịch dạy",
+    path: "/schedule",
+    icon: CalendarDays,
+  },
+  {
+    label: "Lớp học",
+    path: "/classes",
+    icon: Users,
+  },
+  {
+    label: "Thu nhập",
+    path: "/income",
+    icon: Wallet,
+  },
+  {
+    label: "Nhắc lịch",
+    path: "/reminders",
+    icon: Bell,
+  },
+  {
+    label: "Cài đặt",
+    path: "/settings",
+    icon: Settings,
+  },
+  {
+    label: "Quản lý dữ liệu",
+    path: "/data-management",
+    icon: Database,
+  },
 ]
+
+/* Utilities */
 
 function getTodayKey() {
   const today = new Date()
+
   const year = today.getFullYear()
   const month = String(today.getMonth() + 1).padStart(2, "0")
   const day = String(today.getDate()).padStart(2, "0")
@@ -58,11 +98,14 @@ function formatCurrency(amount: number) {
   }).format(amount)
 }
 
+/* Main App */
+
 function App() {
   const location = useLocation()
   const navigate = useNavigate()
   const { user } = useAuth()
 
+  const [displayName, setDisplayName] = useState("")
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const [isDark, setIsDark] = useState(() => {
@@ -71,6 +114,41 @@ function App() {
 
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState("")
+
+  useEffect(() => {
+    localStorage.setItem("ytm-theme", isDark ? "dark" : "light")
+  }, [isDark])
+
+  // Load the signed-in user's display name from the profiles table.
+  // Reload when navigating between pages so a name saved in Settings is reflected.
+  useEffect(() => {
+    let active = true
+
+    async function loadProfile() {
+      if (!user?.id) return
+
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("display_name")
+        .eq("id", user.id)
+        .maybeSingle()
+
+      if (!active) return
+
+      if (error) {
+        console.error("Không thể tải hồ sơ:", error.message)
+        return
+      }
+
+      setDisplayName(data?.display_name?.trim() ?? "")
+    }
+
+    void loadProfile()
+
+    return () => {
+      active = false
+    }
+  }, [user?.id, location.pathname])
 
   async function handleSignOut() {
     setSignOutError("")
@@ -89,23 +167,24 @@ function App() {
     }
   }
 
-  const activePage =
-    navigation.find((item) => item.path === location.pathname)?.label ??
-    "Không tìm thấy trang"
-
-  useEffect(() => {
-    localStorage.setItem("ytm-theme", isDark ? "dark" : "light")
-  }, [isDark])
-
   function handleNavigation(path: string) {
     navigate(path)
     setMobileMenuOpen(false)
   }
 
+  const activePage =
+    navigation.find((item) => item.path === location.pathname)?.label ??
+    "Không tìm thấy trang"
+
   function renderPage() {
     switch (location.pathname) {
       case "/":
-        return <DashboardPage onNavigate={handleNavigation} />
+        return (
+          <DashboardPage
+            onNavigate={handleNavigation}
+            displayName={displayName}
+          />
+        )
 
       case "/schedule":
         return <SchedulePage />
@@ -117,10 +196,19 @@ function App() {
         return <RemindersPage />
 
       case "/income":
-        return <PlaceholderPage title="Thu nhập" />
+        return <IncomePage />
 
       case "/settings":
-        return <PlaceholderPage title="Cài đặt" />
+        return (
+          <SettingsPage
+            isDark={isDark}
+            onThemeChange={setIsDark}
+            onNavigate={handleNavigation}
+          />
+        )
+
+      case "/data-management":
+        return <DataManagementPage />
 
       default:
         return <PlaceholderPage title="Không tìm thấy trang" />
@@ -134,6 +222,7 @@ function App() {
       }`}
     >
       {/* Mobile menu overlay */}
+
       {mobileMenuOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/30 lg:hidden"
@@ -142,8 +231,9 @@ function App() {
       )}
 
       {/* Sidebar */}
+
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col border-r border-[#EEEAF2] bg-white px-5 py-7 transition-transform duration-300 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-65 flex-col border-r border-[#EEEAF2] bg-white px-5 py-7 transition-transform duration-300 lg:translate-x-0 ${
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -178,7 +268,7 @@ function App() {
           Không gian làm việc
         </p>
 
-        <nav className="flex flex-1 flex-col gap-1">
+        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
           {navigation.map((item) => {
             const Icon = item.icon
             const isActive = location.pathname === item.path
@@ -196,6 +286,7 @@ function App() {
                 }`}
               >
                 <Icon size={19} strokeWidth={1.8} />
+
                 {item.label}
 
                 {item.path === "/reminders" && (
@@ -206,7 +297,7 @@ function App() {
           })}
         </nav>
 
-        <div className="rounded-2xl bg-[#F8F5FB] p-4">
+        <div className="mt-4 rounded-2xl bg-[#F8F5FB] p-4">
           <div className="mb-2 flex h-8 w-8 items-center justify-center rounded-lg bg-white text-[#8064A8]">
             <Sparkles size={16} />
           </div>
@@ -222,9 +313,11 @@ function App() {
       </aside>
 
       {/* Main content */}
-      <div className="min-h-screen lg:pl-[260px]">
+
+      <div className="min-h-screen lg:pl-65">
         {/* Header */}
-        <header className="sticky top-0 z-30 flex h-[72px] items-center justify-between border-b border-[#EEEAF2] bg-white/90 px-4 backdrop-blur-md sm:px-8">
+
+        <header className="sticky top-0 z-30 flex h-18 items-center justify-between border-b border-[#EEEAF2] bg-white/90 px-4 backdrop-blur-md sm:px-8">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -261,9 +354,9 @@ function App() {
               {isDark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
 
-            <div className="hidden max-w-[180px] text-right sm:block">
+            <div className="hidden max-w-45 text-right sm:block">
               <p className="truncate text-xs font-medium text-gray-700">
-                {user?.email ?? "Tài khoản"}
+                {displayName || user?.email || "Tài khoản"}
               </p>
 
               <p className="text-[11px] text-gray-400">
@@ -275,7 +368,7 @@ function App() {
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EDE5F5] text-sm font-semibold uppercase text-[#8064A8]"
               aria-label="Avatar tài khoản"
             >
-              {user?.email?.charAt(0) ?? "U"}
+              {(displayName || user?.email || "U").charAt(0).toUpperCase()}
             </div>
 
             <button
@@ -299,12 +392,14 @@ function App() {
         )}
 
         {/* Page content */}
-        <main className="mx-auto max-w-[1440px] px-4 pb-28 pt-6 sm:px-8 sm:pt-8 lg:pb-10">
+
+        <main className="mx-auto max-w-360 px-4 pb-28 pt-6 sm:px-8 sm:pt-8 lg:pb-10">
           {renderPage()}
         </main>
       </div>
 
       {/* Mobile bottom navigation */}
+
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-[#EEEAF2] bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] pt-2 backdrop-blur-md lg:hidden">
         <div className="mx-auto flex max-w-lg items-center justify-around">
           {navigation.slice(0, 5).map((item) => {
@@ -322,6 +417,7 @@ function App() {
                 }`}
               >
                 <Icon size={20} strokeWidth={isActive ? 2.3 : 1.8} />
+
                 <span>{item.label}</span>
               </button>
             )
@@ -332,12 +428,34 @@ function App() {
   )
 }
 
+/* Placeholder page */
+
+function PlaceholderPage({ title }: { title: string }) {
+  return (
+    <section className="flex min-h-[55vh] flex-col items-center justify-center rounded-2xl border border-dashed border-[#DCD3E6] bg-white px-6 text-center">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F1ECF7] text-[#8064A8]">
+        <Settings size={26} />
+      </div>
+
+      <h2 className="text-xl font-semibold text-gray-800">
+        {title}
+      </h2>
+
+      <p className="mt-2 max-w-sm text-sm leading-relaxed text-gray-500">
+        Trang này hiện chưa khả dụng hoặc không tồn tại.
+      </p>
+    </section>
+  )
+}
+
 /* Dashboard */
 
 function DashboardPage({
   onNavigate,
+  displayName,
 }: {
   onNavigate: (path: string) => void
+  displayName: string
 }) {
   const { classes } = useClasses()
   const { sessions } = useSchedule()
@@ -346,36 +464,41 @@ function DashboardPage({
   const currentMonth = todayKey.slice(0, 7)
 
   const activeClasses = classes.filter(
-    (item) => item.status === "active",
+    (item) => item.status === "active"
   )
 
   const todaySessions = sessions
     .filter(
       (session) =>
         session.date === todayKey &&
-        session.status !== "cancelled",
+        session.status !== "cancelled"
     )
-    .sort((a, b) => a.startTime.localeCompare(b.startTime))
+    .sort((a, b) =>
+      a.startTime.localeCompare(b.startTime)
+    )
 
   const monthlySessions = sessions.filter(
     (session) =>
       session.date.startsWith(currentMonth) &&
-      session.status !== "cancelled",
+      session.status !== "cancelled"
   )
 
-  const monthlyRevenue = monthlySessions.reduce((total, session) => {
-    const yogaClass = classes.find(
-      (item) => item.id === session.classId,
-    )
+  const monthlyRevenue = monthlySessions.reduce(
+    (total, session) => {
+      const yogaClass = classes.find(
+        (item) => item.id === session.classId
+      )
 
-    return total + (yogaClass?.pricePerSession ?? 0)
-  }, 0)
+      return total + (yogaClass?.pricePerSession ?? 0)
+    },
+    0
+  )
 
   const reminderCount = sessions.filter(
     (session) =>
       session.date >= todayKey &&
       session.status === "scheduled" &&
-      session.reminderMinutes > 0,
+      session.reminderMinutes > 0
   ).length
 
   const today = formatVietnameseDate(new Date())
@@ -383,6 +506,7 @@ function DashboardPage({
   return (
     <div className="space-y-8">
       {/* Welcome */}
+
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="mb-2 text-sm font-medium text-[#8064A8]">
@@ -390,8 +514,12 @@ function DashboardPage({
           </p>
 
           <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            Tổng quan công việc
+            Xin chào, {displayName || "bạn"}!
           </h2>
+
+          <p className="mt-1 text-sm text-gray-500">
+            Chúc bạn có một ngày giảng dạy hiệu quả.
+          </p>
 
           <p className="mt-2 text-sm capitalize text-gray-500">
             {today}
@@ -409,6 +537,7 @@ function DashboardPage({
       </section>
 
       {/* Statistics */}
+
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           title="Lớp hôm nay"
@@ -444,8 +573,10 @@ function DashboardPage({
       </section>
 
       {/* Dashboard columns */}
+
       <section className="grid grid-cols-1 gap-5 xl:grid-cols-[1.6fr_1fr]">
         {/* Today's schedule */}
+
         <div className="rounded-2xl border border-[#EEEAF2] bg-white p-5 sm:p-6">
           <div className="mb-6 flex items-center justify-between">
             <div>
@@ -539,6 +670,7 @@ function DashboardPage({
         </div>
 
         {/* Right column */}
+
         <div className="space-y-5">
           <div className="rounded-2xl border border-[#EEEAF2] bg-white p-5 sm:p-6">
             <div className="mb-4 flex items-center gap-2">
@@ -596,27 +728,6 @@ function DashboardPage({
         </div>
       </section>
     </div>
-  )
-}
-
-/* Placeholder pages */
-
-function PlaceholderPage({ title }: { title: string }) {
-  return (
-    <section className="flex min-h-[55vh] flex-col items-center justify-center rounded-2xl border border-dashed border-[#DCD3E6] bg-white px-6 text-center">
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F1ECF7] text-[#8064A8]">
-        <Settings size={26} />
-      </div>
-
-      <h2 className="text-xl font-semibold">
-        {title}
-      </h2>
-
-      <p className="mt-2 max-w-sm text-sm leading-relaxed text-gray-500">
-        Khu vực này sẽ được xây dựng trong các bước tiếp theo.
-        Hiện tại chúng ta đang hoàn thiện bộ khung ứng dụng.
-      </p>
-    </section>
   )
 }
 

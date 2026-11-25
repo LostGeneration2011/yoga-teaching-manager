@@ -1,4 +1,5 @@
-﻿export type ClassType =
+﻿
+export type ClassType =
   | "community"
   | "private"
   | "online"
@@ -15,7 +16,6 @@ export interface YogaClass {
   location: string
   duration: number
   pricePerSession: number
-  startDate: string
   status: ClassStatus
   notes: string
   createdAt: string

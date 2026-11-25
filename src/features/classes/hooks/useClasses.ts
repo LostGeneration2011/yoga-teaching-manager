@@ -16,7 +16,6 @@ interface DatabaseYogaClass {
   location: string
   duration: number
   price_per_session: number
-  start_date: string
   status: YogaClass["status"]
   notes: string
   created_at: string
@@ -31,7 +30,6 @@ function mapDatabaseClass(row: DatabaseYogaClass): YogaClass {
     location: row.location,
     duration: Number(row.duration),
     pricePerSession: Number(row.price_per_session),
-    startDate: row.start_date,
     status: row.status,
     notes: row.notes,
     createdAt: row.created_at,
@@ -139,7 +137,6 @@ export function useClasses() {
         location: form.location.trim(),
         duration: form.duration,
         price_per_session: form.pricePerSession,
-        start_date: form.startDate,
         status: form.status,
         notes: form.notes.trim(),
       })
@@ -168,7 +165,6 @@ export function useClasses() {
         location: form.location.trim(),
         duration: form.duration,
         price_per_session: form.pricePerSession,
-        start_date: form.startDate,
         status: form.status,
         notes: form.notes.trim(),
       })

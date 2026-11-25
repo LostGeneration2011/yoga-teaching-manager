@@ -39,15 +39,6 @@ const statusColors: Record<ClassStatus, string> = {
   completed: "bg-gray-100 text-gray-600",
 }
 
-function getLocalDate(): string {
-  const date = new Date()
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, "0")
-  const day = String(date.getDate()).padStart(2, "0")
-
-  return `${year}-${month}-${day}`
-}
-
 const formatCurrency = (amount: number) =>
   new Intl.NumberFormat("vi-VN", {
     style: "currency",
@@ -61,7 +52,6 @@ const initialForm = {
   location: "",
   duration: 60,
   pricePerSession: 150000,
-  startDate: getLocalDate(),
   status: "active" as ClassStatus,
   notes: "",
 }
@@ -92,7 +82,7 @@ export default function ClassesPage() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  // Tìm kiếm và lọc lớp học
+  // Tìm kiếm và lọc lớp học.
   const filteredClasses = useMemo(() => {
     return classes.filter((item) => {
       const keyword = search.trim().toLowerCase()
@@ -111,7 +101,7 @@ export default function ClassesPage() {
     })
   }, [classes, search, typeFilter, statusFilter])
 
-  // Thống kê
+  // Thống kê.
   const activeCount = classes.filter(
     (item) => item.status === "active",
   ).length
@@ -120,18 +110,15 @@ export default function ClassesPage() {
     (item) => item.status === "paused",
   ).length
 
-  // Mở biểu mẫu thêm lớp
+  // Mở biểu mẫu thêm lớp.
   const openAddClass = () => {
     setEditingClassId(null)
-    setForm({
-      ...initialForm,
-      startDate: getLocalDate(),
-    })
+    setForm({ ...initialForm })
     setActionError(null)
     setIsFormOpen(true)
   }
 
-  // Mở biểu mẫu sửa lớp
+  // Mở biểu mẫu sửa lớp.
   const handleEditClass = (item: YogaClass) => {
     setEditingClassId(item.id)
 
@@ -141,7 +128,6 @@ export default function ClassesPage() {
       location: item.location,
       duration: item.duration,
       pricePerSession: item.pricePerSession,
-      startDate: item.startDate,
       status: item.status,
       notes: item.notes,
     })
@@ -150,17 +136,17 @@ export default function ClassesPage() {
     setIsFormOpen(true)
   }
 
-  // Đóng biểu mẫu
+  // Đóng biểu mẫu.
   const closeForm = () => {
     if (isSaving) return
 
     setIsFormOpen(false)
     setEditingClassId(null)
-    setForm(initialForm)
+    setForm({ ...initialForm })
     setActionError(null)
   }
 
-  // Thêm hoặc cập nhật lớp học trên Supabase
+  // Thêm hoặc cập nhật lớp học.
   const handleSubmitClass = async (
     event: React.FormEvent<HTMLFormElement>,
   ) => {
@@ -178,7 +164,7 @@ export default function ClassesPage() {
         await addClass(form)
       }
 
-      setForm(initialForm)
+      setForm({ ...initialForm })
       setEditingClassId(null)
       setIsFormOpen(false)
     } catch (err) {
@@ -194,13 +180,13 @@ export default function ClassesPage() {
     }
   }
 
-  // Mở hộp thoại xác nhận xóa
+  // Mở hộp thoại xác nhận xóa.
   const openDeleteDialog = (item: YogaClass) => {
     setPendingDeleteClass(item)
     setActionError(null)
   }
 
-  // Xóa lớp học trên Supabase
+  // Xóa lớp học.
   const handleDeleteClass = async () => {
     if (!pendingDeleteClass || isDeleting) return
 
@@ -223,7 +209,7 @@ export default function ClassesPage() {
     }
   }
 
-  // Trạng thái tải dữ liệu
+  // Trạng thái tải dữ liệu.
   if (loading) {
     return (
       <div className="flex min-h-64 flex-col items-center justify-center gap-3">
@@ -235,7 +221,7 @@ export default function ClassesPage() {
     )
   }
 
-  // Trạng thái lỗi tải dữ liệu
+  // Trạng thái lỗi tải dữ liệu.
   if (error) {
     return (
       <div className="rounded-2xl border border-red-200 bg-white p-6">
@@ -290,7 +276,7 @@ export default function ClassesPage() {
           </h2>
 
           <p className="mt-2 text-sm text-gray-500">
-            Theo dõi thông tin và quản lý các lớp Yoga của bạn.
+            Quản lý danh mục lớp Yoga và thông tin giảng dạy.
           </p>
         </div>
 
@@ -543,6 +529,10 @@ export default function ClassesPage() {
               ? Thao tác này không thể hoàn tác.
             </p>
 
+            <p className="mt-2 text-xs text-amber-700">
+              Nếu lớp còn buổi dạy liên kết, hệ thống sẽ từ chối xóa để bảo vệ lịch sử.
+            </p>
+
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button
                 type="button"
@@ -732,23 +722,6 @@ export default function ClassesPage() {
                 </div>
               </div>
 
-              {/* Ngày bắt đầu */}
-              <div>
-                <label className="mb-1.5 block text-sm font-medium">
-                  Ngày bắt đầu *
-                </label>
-
-                <input
-                  required
-                  type="date"
-                  value={form.startDate}
-                  onChange={(event) =>
-                    setForm({ ...form, startDate: event.target.value })
-                  }
-                  className="h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm"
-                />
-              </div>
-
               {/* Ghi chú */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium">
@@ -798,7 +771,7 @@ export default function ClassesPage() {
   )
 }
 
-// Thẻ thống kê
+// Thẻ thống kê.
 function SummaryCard({
   label,
   value,
@@ -822,7 +795,7 @@ function SummaryCard({
   )
 }
 
-// Dòng thông tin lớp học
+// Dòng thông tin lớp học.
 function InfoRow({
   icon,
   label,
