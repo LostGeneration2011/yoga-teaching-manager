@@ -1,4 +1,5 @@
-﻿import type { YogaClass } from "../types/class"
+﻿
+import type { YogaClass } from "../types/class"
 
 export const mockClasses: YogaClass[] = [
   {
@@ -8,7 +9,6 @@ export const mockClasses: YogaClass[] = [
     location: "Lumie Yoga Studio",
     duration: 60,
     pricePerSession: 150000,
-    startDate: "2026-11-01",
     status: "active",
     notes: "Lớp Power Yoga cộng đồng",
     createdAt: "2026-11-01T08:00:00+07:00",
@@ -21,7 +21,6 @@ export const mockClasses: YogaClass[] = [
     location: "Lumie Yoga House",
     duration: 60,
     pricePerSession: 150000,
-    startDate: "2026-11-05",
     status: "active",
     notes: "Lớp Hatha Yoga",
     createdAt: "2026-11-05T08:00:00+07:00",
@@ -34,7 +33,6 @@ export const mockClasses: YogaClass[] = [
     location: "Theo địa điểm học viên",
     duration: 60,
     pricePerSession: 300000,
-    startDate: "2026-11-10",
     status: "active",
     notes: "Lớp học riêng",
     createdAt: "2026-11-10T08:00:00+07:00",
