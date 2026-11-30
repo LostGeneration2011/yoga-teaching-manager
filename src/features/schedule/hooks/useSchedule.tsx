@@ -36,6 +36,7 @@ interface ScheduleContextType {
   error: string | null
   reloadSessions: () => Promise<void>
   addSession: (form: SessionFormData) => Promise<TeachingSession>
+  copySessions: (forms: SessionFormData[]) => Promise<TeachingSession[]>
   updateSession: (
     id: string,
     form: SessionFormData,
@@ -229,6 +230,58 @@ export function ScheduleProvider({
     return newSession
   }
 
+  const copySessions = async (
+    forms: SessionFormData[],
+  ): Promise<TeachingSession[]> => {
+    if (forms.length === 0) return []
+
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser()
+
+    if (userError) throw userError
+    if (!user) {
+      throw new Error("Phiên đăng nhập đã hết hạn.")
+    }
+
+    // user_id luôn lấy từ phiên Supabase hiện tại, không lấy từ lịch nguồn.
+    // Insert theo lô để các trigger thu nhập và thông báo tự chạy cho từng lịch mới.
+    const rows = forms.map((form) => ({
+      user_id: user.id,
+      class_id: form.classId || null,
+      class_name: form.className,
+      location: form.location,
+      session_date: form.date,
+      start_time: form.startTime,
+      end_time: form.endTime,
+      reminder_minutes: form.reminderMinutes,
+      status: "scheduled" as const,
+      notes: form.notes.trim(),
+    }))
+
+    const { data, error: insertError } = await supabase
+      .from("teaching_sessions")
+      .insert(rows)
+      .select("*")
+
+    if (insertError) throw insertError
+
+    const createdSessions = (data as DatabaseTeachingSession[]).map(
+      mapDatabaseSession,
+    )
+
+    setSessions((current) =>
+      [...current, ...createdSessions].sort((a, b) => {
+        const dateCompare = a.date.localeCompare(b.date)
+        return dateCompare || a.startTime.localeCompare(b.startTime)
+      }),
+    )
+
+    setError(null)
+    return createdSessions
+  }
+
   const updateSession = async (
     id: string,
     form: SessionFormData,
@@ -316,6 +369,7 @@ export function ScheduleProvider({
         error,
         reloadSessions,
         addSession,
+        copySessions,
         updateSession,
         deleteSession,
         updateReminder,
