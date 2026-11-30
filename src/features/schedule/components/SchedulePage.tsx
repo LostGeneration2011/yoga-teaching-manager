@@ -1,5 +1,4 @@
-
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   addDays,
   addMonths,
@@ -38,6 +37,124 @@ function getTodayDate() {
   return `${year}-${month}-${day}`
 }
 
+type DisplayStatus = "done" | "today" | "inProgress" | "upcoming" | "cancelled"
+
+function getDisplayStatus(
+  session: TeachingSession,
+  today: string,
+  currentTime: Date,
+): DisplayStatus {
+  // Trạng thái hủy luôn được ưu tiên, không phụ thuộc ngày.
+  if (session.status === "cancelled") return "cancelled"
+
+  // Buổi đã được xác nhận hoàn thành vẫn luôn hiển thị Done.
+  if (session.status === "completed") return "done"
+
+  // Buổi scheduled trong quá khứ chỉ được hiển thị là Done.
+  // Đây là trạng thái tính toán trên giao diện, không ghi vào Supabase.
+  if (session.date < today) return "done"
+  if (session.date > today) return "upcoming"
+
+  // Trong ngày hiện tại: trước giờ học là Today, đang học là In Progress,
+  // sau giờ kết thúc là Done.
+  const [startHour, startMinute] = session.startTime.split(":").map(Number)
+  const [endHour, endMinute] = session.endTime.split(":").map(Number)
+  const startMinutes = startHour * 60 + startMinute
+  const endMinutes = endHour * 60 + endMinute
+  const nowMinutes = currentTime.getHours() * 60 + currentTime.getMinutes()
+
+  if (nowMinutes >= endMinutes) return "done"
+  if (nowMinutes >= startMinutes) return "inProgress"
+
+  return "today"
+}
+
+const displayStatusStyles: Record<
+  DisplayStatus,
+  { label: string; badge: string; marker: string }
+> = {
+  done: {
+    label: "Done",
+    badge: "bg-[#DCFCE7] !text-[#166534]",
+    marker: "✓",
+  },
+  today: {
+    label: "Today",
+    badge: "bg-[#DBEAFE] !text-[#1D4ED8]",
+    marker: "●",
+  },
+  inProgress: {
+    label: "In Progress",
+    badge: "bg-[#FEF3C7] !text-[#92400E]",
+    marker: "◉",
+  },
+  upcoming: {
+    label: "Upcoming",
+    badge: "bg-[#E2E8F0] !text-[#334155]",
+    marker: "○",
+  },
+  cancelled: {
+    label: "Cancelled",
+    badge: "bg-[#FEE2E2] !text-[#B91C1C]",
+    marker: "×",
+  },
+}
+
+type TimePeriod = "morning" | "afternoon" | "evening"
+
+function getTimePeriod(time: string): TimePeriod {
+  const hour = Number(time.split(":")[0])
+
+  if (hour >= 5 && hour < 12) return "morning"
+  if (hour >= 12 && hour < 18) return "afternoon"
+  return "evening"
+}
+
+const periodStyles: Record<
+  TimePeriod,
+  {
+    label: string
+    card: string
+    border: string
+    time: string
+    badge: string
+    title: string
+    location: string
+    outline: string
+  }
+> = {
+  morning: {
+    label: "SÁNG",
+    card: "bg-[#FFF4C2]",
+    border: "border-l-[#D69E00]",
+    time: "!text-[#713F12]",
+    badge: "bg-[#FDE68A] text-[#713F12]",
+    title: "!text-[#422006]",
+    location: "!text-[#854D0E]",
+    outline: "border-[#E7BD4A]",
+  },
+  afternoon: {
+    label: "CHIỀU",
+    card: "bg-[#FFE3D1]",
+    border: "border-l-[#EA580C]",
+    time: "!text-[#9A3412]",
+    badge: "bg-[#FDBA74] text-[#7C2D12]",
+    title: "!text-[#431407]",
+    location: "!text-[#9A3412]",
+    outline: "border-[#F29A68]",
+  },
+  evening: {
+    label: "TỐI",
+    card: "bg-[#EDE2FF]",
+    border: "border-l-[#7C3AED]",
+    time: "!text-[#5B21B6]",
+    badge: "bg-[#D8B4FE] text-[#4C1D95]",
+    title: "!text-[#2E1065]",
+    location: "!text-[#6B21A8]",
+    outline: "border-[#B794F4]",
+  },
+}
+
 export default function SchedulePage() {
   const { classes } = useClasses()
 
@@ -46,17 +163,30 @@ export default function SchedulePage() {
     loading,
     error,
     addSession,
+    copySessions,
     updateSession,
     deleteSession: removeSession,
   } = useSchedule()
 
   const today = getTodayDate()
+  const [currentTime, setCurrentTime] = useState(() => new Date())
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      setCurrentTime(new Date())
+    }, 60_000)
+
+    return () => window.clearInterval(intervalId)
+  }, [])
 
   const [view, setView] = useState<ViewMode>("week")
   const [selectedDate, setSelectedDate] = useState(today)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [copyDialogOpen, setCopyDialogOpen] = useState(false)
+  const [copyingWeek, setCopyingWeek] = useState(false)
+  const [pendingWeekDate, setPendingWeekDate] = useState<string | null>(null)
 
   const [form, setForm] = useState({
     classId: "",
@@ -102,6 +232,89 @@ export default function SchedulePage() {
     return dates
   }, [selected, view])
 
+  const copyPlan = useMemo(() => {
+    if (!pendingWeekDate) {
+      return { sourceCount: 0, copyable: [] as Omit<TeachingSession, "id" | "createdAt" | "updatedAt">[], skippedCount: 0 }
+    }
+
+    const targetWeekStart = startOfWeek(
+      new Date(`${pendingWeekDate}T12:00:00`),
+      { weekStartsOn: 1 },
+    )
+    const sourceWeekStart = addDays(targetWeekStart, -7)
+    const sourceStart = format(sourceWeekStart, "yyyy-MM-dd")
+    const sourceEnd = format(addDays(sourceWeekStart, 6), "yyyy-MM-dd")
+
+    // Buổi completed vẫn được dùng làm mẫu vì có thể là lớp cố định.
+    // Chỉ bỏ qua buổi đã hủy.
+    const sourceSessions = sessions
+      .filter(
+        (session) =>
+          session.date >= sourceStart &&
+          session.date <= sourceEnd &&
+          session.status !== "cancelled",
+      )
+      .sort((a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.startTime.localeCompare(b.startTime),
+      )
+
+    const targetStart = format(targetWeekStart, "yyyy-MM-dd")
+    const targetEnd = format(addDays(targetWeekStart, 6), "yyyy-MM-dd")
+    const occupied = sessions.filter(
+      (session) =>
+        session.date >= targetStart &&
+        session.date <= targetEnd &&
+        session.status !== "cancelled",
+    )
+
+    const copyable: Omit<
+      TeachingSession,
+      "id" | "createdAt" | "updatedAt"
+    >[] = []
+    const planned = [...occupied]
+
+    for (const session of sourceSessions) {
+      const targetDate = format(
+        addDays(new Date(`${session.date}T12:00:00`), 7),
+        "yyyy-MM-dd",
+      )
+      const hasConflict = planned.some(
+        (existing) =>
+          existing.date === targetDate &&
+          existing.status !== "cancelled" &&
+          session.startTime < existing.endTime &&
+          session.endTime > existing.startTime,
+      )
+
+      if (hasConflict) continue
+
+      const newSession: Omit<
+        TeachingSession,
+        "id" | "createdAt" | "updatedAt"
+      > = {
+        classId: session.classId,
+        className: session.className,
+        location: session.location,
+        date: targetDate,
+        startTime: session.startTime,
+        endTime: session.endTime,
+        reminderMinutes: session.reminderMinutes,
+        status: "scheduled",
+        notes: session.notes,
+      }
+
+      copyable.push(newSession)
+      planned.push({ ...session, ...newSession, id: `planned-${copyable.length}` })
+    }
+
+    return {
+      sourceCount: sourceSessions.length,
+      copyable,
+      skippedCount: sourceSessions.length - copyable.length,
+    }
+  }, [pendingWeekDate, sessions])
+
   const changeDate = (direction: number) => {
     const next =
       view === "day"
@@ -110,7 +323,48 @@ export default function SchedulePage() {
           ? addWeeks(selected, direction)
           : addMonths(selected, direction)
 
-    setSelectedDate(format(next, "yyyy-MM-dd"))
+    const nextDate = format(next, "yyyy-MM-dd")
+
+    // Khi chuyển sang tuần kế tiếp, hỏi có muốn tạo lại lịch từ tuần ngay trước đó.
+    if (view === "week" && direction > 0) {
+      setPendingWeekDate(nextDate)
+      setCopyDialogOpen(true)
+      return
+    }
+
+    setSelectedDate(nextDate)
+  }
+
+  const closeCopyDialog = () => {
+    if (copyingWeek) return
+    setCopyDialogOpen(false)
+    setPendingWeekDate(null)
+  }
+
+  const handleCopyPreviousWeek = async () => {
+    if (!pendingWeekDate || copyingWeek || copyPlan.copyable.length === 0) return
+
+    setCopyingWeek(true)
+    try {
+      const created = await copySessions(copyPlan.copyable)
+      setSelectedDate(pendingWeekDate)
+      setCopyDialogOpen(false)
+      setPendingWeekDate(null)
+
+      const skippedMessage = copyPlan.skippedCount > 0
+        ? ` Bỏ qua ${copyPlan.skippedCount} buổi do trùng hoặc chồng giờ.`
+        : ""
+      alert(`Đã tạo ${created.length} buổi từ lịch tuần trước.${skippedMessage}`)
+    } catch (err) {
+      console.error("Lỗi sao chép lịch tuần trước:", err)
+      alert(
+        err instanceof Error
+          ? `Không thể sao chép lịch: ${err.message}`
+          : "Không thể sao chép lịch. Vui lòng thử lại.",
+      )
+    } finally {
+      setCopyingWeek(false)
+    }
   }
 
   const openNewForm = (date = selectedDate) => {
@@ -419,14 +673,27 @@ export default function SchedulePage() {
                   </span>
 
                   <div className="mt-1 space-y-1">
-                    {daySessions.slice(0, 2).map((session) => (
-                      <div
-                        key={session.id}
-                        className="truncate rounded bg-purple-100 px-1 py-1 text-[9px] text-purple-700 sm:text-[10px]"
-                      >
-                        {session.startTime} {session.className}
-                      </div>
-                    ))}
+                    {daySessions.slice(0, 2).map((session) => {
+                      const displayStatus = getDisplayStatus(session, today, currentTime)
+                      const statusStyle = displayStatusStyles[displayStatus]
+
+                      return (
+                        <div
+                          key={session.id}
+                          title={`${statusStyle.label} · ${session.className}`}
+                          className={`truncate rounded px-1 py-1 text-[9px] font-semibold sm:text-[10px] ${
+                            periodStyles[getTimePeriod(session.startTime)].badge
+                          } ${
+                            displayStatus === "cancelled"
+                              ? "line-through opacity-70"
+                              : ""
+                          }`}
+                        >
+                          <span aria-hidden="true">{statusStyle.marker} </span>
+                          {session.startTime} {session.className}
+                        </div>
+                      )
+                    })}
 
                     {daySessions.length > 2 && (
                       <p className="text-[9px] text-gray-400">
@@ -474,42 +741,70 @@ export default function SchedulePage() {
                   </button>
 
                   <div className="space-y-2">
-                    {daySessions.map((session) => (
-                      <div
-                        key={session.id}
-                        className="rounded-lg border border-purple-100 bg-white p-2"
-                      >
-                        <p className="text-xs font-bold text-[#8064A8]">
-                          {session.startTime} - {session.endTime}
-                        </p>
+                    {daySessions.map((session) => {
+                      const period = periodStyles[getTimePeriod(session.startTime)]
+                      const displayStatus = getDisplayStatus(session, today, currentTime)
+                      const isCancelled = displayStatus === "cancelled"
 
-                        <p className="mt-1 text-sm font-semibold text-gray-800">
-                          {session.className}
-                        </p>
+                      return (
+                        <div
+                          key={session.id}
+                          className={`rounded-lg border border-l-[5px] ${period.outline} ${period.border} ${period.card} p-2 shadow-sm ${
+                            isCancelled ? "opacity-75" : ""
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className={`text-xs font-bold ${period.time}`}>
+                              {session.startTime} - {session.endTime}
+                            </p>
 
-                        <p className="mt-1 truncate text-[11px] text-gray-400">
-                          {session.location}
-                        </p>
+                            <div className="flex flex-wrap items-center justify-end gap-1">
+                              <span
+                                className={`rounded px-2 py-0.5 text-[9px] font-semibold ${period.badge}`}
+                              >
+                                {period.label}
+                              </span>
+                              <span
+                                className={`rounded px-2 py-0.5 text-[9px] font-bold ${displayStatusStyles[displayStatus].badge}`}
+                                title="Trạng thái hiển thị theo ngày, không thay đổi dữ liệu thu nhập hoặc điểm danh"
+                              >
+                                {displayStatusStyles[displayStatus].label}
+                              </span>
+                            </div>
+                          </div>
 
-                        <div className="mt-2 flex gap-3">
-                          <button
-                            type="button"
-                            onClick={() => openEditForm(session)}
-                            className="text-xs text-blue-600"
+                          <p
+                            className={`mt-1 text-sm font-bold ${period.title} ${
+                              isCancelled ? "line-through" : ""
+                            }`}
                           >
-                            Sửa
-                          </button>
+                            {session.className}
+                          </p>
 
-                          <button
-                            type="button"
-                            onClick={() => deleteSession(session.id)}
-                            className="text-xs text-red-500"
-                          >
-                            Xóa
-                          </button>
+                          <p className={`mt-1 truncate text-[11px] font-medium ${period.location}`}>
+                            {session.location}
+                          </p>
+
+                          <div className="mt-2 flex gap-3">
+                            <button
+                              type="button"
+                              onClick={() => openEditForm(session)}
+                              className="text-xs text-blue-600"
+                            >
+                              Sửa
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => deleteSession(session.id)}
+                              className="text-xs text-red-500"
+                            >
+                              Xóa
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      )
+                    })}
 
                     {daySessions.length === 0 && (
                       <p className="py-3 text-center text-xs text-gray-300">
@@ -559,6 +854,82 @@ export default function SchedulePage() {
           </p>
         </div>
       </section>
+
+      {copyDialogOpen && pendingWeekDate && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="copy-week-title"
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-xl sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 id="copy-week-title" className="text-lg font-bold text-gray-900">
+                  Áp dụng lịch tuần trước?
+                </h3>
+                <p className="mt-1 text-sm text-gray-500">
+                  Tạo lại các buổi dạy theo cùng thứ và khung giờ cho tuần mới.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeCopyDialog}
+                disabled={copyingWeek}
+                className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 disabled:opacity-50"
+                aria-label="Đóng hộp thoại"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-purple-50 p-4 text-sm text-purple-900">
+              {copyPlan.sourceCount === 0 ? (
+                <p>Tuần trước không có buổi dạy hợp lệ để áp dụng.</p>
+              ) : (
+                <>
+                  <p>
+                    Có <strong>{copyPlan.sourceCount}</strong> buổi từ tuần trước.
+                  </p>
+                  <p className="mt-1">
+                    Có thể tạo: <strong>{copyPlan.copyable.length}</strong> buổi
+                    {copyPlan.skippedCount > 0 && (
+                      <> · Bỏ qua: <strong>{copyPlan.skippedCount}</strong> buổi do trùng hoặc chồng giờ</>
+                    )}
+                  </p>
+                </>
+              )}
+            </div>
+
+            <p className="text-xs leading-5 text-gray-500">
+              Lịch đã hoàn thành vẫn được dùng làm mẫu. Lịch đã hủy không được sao chép. Lịch mới có trạng thái Chưa diễn ra, kèm nhắc nhở và bản ghi thu nhập riêng.
+            </p>
+
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  if (copyingWeek) return
+                  setSelectedDate(pendingWeekDate)
+                  closeCopyDialog()
+                }}
+                disabled={copyingWeek}
+                className="rounded-xl border border-gray-200 px-4 py-3 text-sm font-semibold text-gray-600 disabled:opacity-50"
+              >
+                Chỉ chuyển tuần
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyPreviousWeek}
+                disabled={copyingWeek || copyPlan.copyable.length === 0}
+                className="rounded-xl bg-[#8064A8] px-4 py-3 text-sm font-semibold text-white hover:bg-[#705593] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {copyingWeek ? "Đang tạo lịch..." : "Tạo lại lịch tuần trước"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {isFormOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
