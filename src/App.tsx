@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react"
 import type { ReactNode } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
@@ -6,7 +7,6 @@ import {
   LayoutDashboard,
   CalendarDays,
   Users,
-  Wallet,
   Bell,
   Settings,
   Database,
@@ -31,8 +31,8 @@ import { useSchedule } from "./features/schedule/hooks/useSchedule"
 import ClassesPage from "./features/classes/components/ClassesPage"
 import SchedulePage from "./features/schedule/components/SchedulePage"
 import RemindersPage from "./features/reminders/components/RemindersPage"
+import StudentsPage from "./features/students/components/StudentsPage"
 
-import IncomePage from "./features/income/components/IncomePage"
 import SettingsPage from "./features/settings/components/SettingsPage"
 import DataManagementPage from "./features/data-management/components/DataManagementPage"
 
@@ -57,9 +57,9 @@ const navigation = [
     icon: Users,
   },
   {
-    label: "Thu nhập",
-    path: "/income",
-    icon: Wallet,
+    label: "Học viên / Check-in",
+    path: "/students",
+    icon: Users,
   },
   {
     label: "Nhắc lịch",
@@ -88,14 +88,6 @@ function getTodayKey() {
   const day = String(today.getDate()).padStart(2, "0")
 
   return `${year}-${month}-${day}`
-}
-
-function formatCurrency(amount: number) {
-  return new Intl.NumberFormat("vi-VN", {
-    style: "currency",
-    currency: "VND",
-    maximumFractionDigits: 0,
-  }).format(amount)
 }
 
 /* Main App */
@@ -192,11 +184,11 @@ function App() {
       case "/classes":
         return <ClassesPage />
 
+      case "/students":
+        return <StudentsPage />
+
       case "/reminders":
         return <RemindersPage />
-
-      case "/income":
-        return <IncomePage />
 
       case "/settings":
         return (
@@ -461,7 +453,6 @@ function DashboardPage({
   const { sessions } = useSchedule()
 
   const todayKey = getTodayKey()
-  const currentMonth = todayKey.slice(0, 7)
 
   const activeClasses = classes.filter(
     (item) => item.status === "active"
@@ -476,23 +467,6 @@ function DashboardPage({
     .sort((a, b) =>
       a.startTime.localeCompare(b.startTime)
     )
-
-  const monthlySessions = sessions.filter(
-    (session) =>
-      session.date.startsWith(currentMonth) &&
-      session.status !== "cancelled"
-  )
-
-  const monthlyRevenue = monthlySessions.reduce(
-    (total, session) => {
-      const yogaClass = classes.find(
-        (item) => item.id === session.classId
-      )
-
-      return total + (yogaClass?.pricePerSession ?? 0)
-    },
-    0
-  )
 
   const reminderCount = sessions.filter(
     (session) =>
@@ -538,7 +512,7 @@ function DashboardPage({
 
       {/* Statistics */}
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <StatCard
           title="Lớp hôm nay"
           value={String(todaySessions.length).padStart(2, "0")}
@@ -553,14 +527,6 @@ function DashboardPage({
           description="Lớp đang hoạt động"
           icon={<Users size={20} />}
           iconColor="bg-sky-100 text-sky-700"
-        />
-
-        <StatCard
-          title="Thu nhập tháng"
-          value={formatCurrency(monthlyRevenue)}
-          description="Dự kiến từ lịch dạy, chưa phải tiền thực nhận"
-          icon={<Wallet size={20} />}
-          iconColor="bg-emerald-100 text-emerald-700"
         />
 
         <StatCard
